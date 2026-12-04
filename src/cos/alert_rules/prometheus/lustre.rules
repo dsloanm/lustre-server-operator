@@ -1,0 +1,128 @@
+# Copyright 2026 Canonical Ltd.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+groups:
+  - name: LustreServer
+    rules:
+      - alert: LustreServerUnhealthy
+        expr: lustre_health_healthy == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: Lustre server {{ $labels.juju_model }}:{{ $labels.juju_unit }} is unhealthy
+          description: |
+            The Lustre `health_check` parameter on server {{ $labels.juju_model }}:{{ $labels.juju_unit }}
+            has reported an unhealthy state for more than 1 minute. Lustre reports itself unhealthy
+            after a fatal internal error, such as an LBUG, and the server is unlikely to recover
+            without intervention.
+
+            Possible causes:
+
+              - A Lustre kernel assertion failure (LBUG) or other fatal Lustre error.
+              - A backing storage target has failed or been remounted read-only.
+              - Severe memory pressure or a kernel fault on the server.
+
+            Potential remediation steps:
+
+              - Check the health state with `lctl get_param health_check` on the affected unit.
+              - Inspect the kernel log for LBUG or LustreError messages with `dmesg` and
+                `journalctl -k`.
+              - Check the health of the backing ZFS pools with `zpool status`.
+              - Rebooting the server is usually required to recover from an LBUG. Collect the
+                kernel log first so the root cause can be investigated.
+
+            LABELS = {{ $labels }}
+
+      - alert: LustreTargetRecoveryStuck
+        # recovery_status: 2 = Waiting, 3 = WaitingForClients, 4 = Recovering
+        expr: recovery_status > 1 and recovery_status < 5
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: Lustre target {{ $labels.target }} has been in recovery for more than 15 minutes
+          description: |
+            Lustre target {{ $labels.target }} on server {{ $labels.juju_model }}:{{ $labels.juju_unit }}
+            has been in recovery for more than 15 minutes. Clients may be unable to access data
+            on this target until recovery completes.
+
+            Possible causes:
+
+              - Clients that were connected before a server restart have not reconnected.
+              - Network problems between clients and the server are slowing reconnection.
+              - Recovery is waiting on another target, such as the MDT, that is unavailable.
+
+            Potential remediation steps:
+
+              - Check recovery progress with `lctl get_param *.*.recovery_status` on the affected
+                unit.
+              - Confirm LNet connectivity to clients with `lnetctl net show` and `lctl ping`.
+              - Check that all other Lustre targets are mounted and healthy.
+              - If clients are permanently gone, recovery can be aborted with
+                `lctl --device <target> abort_recovery`. Any uncommitted client changes are lost.
+
+            LABELS = {{ $labels }}
+
+      - alert: LustreTargetNearlyFull
+        expr: 1 - lustre_available_kilobytes / lustre_capacity_kilobytes > 0.95
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: Lustre target {{ $labels.target }} is more than 95% full
+          description: |
+            Lustre {{ $labels.component }} {{ $labels.target }} on server
+            {{ $labels.juju_model }}:{{ $labels.juju_unit }} has used more than 95% of its capacity
+            for more than 15 minutes. Writes to this target will fail once it is full.
+
+            Possible causes:
+
+              - The file system is close to its overall capacity.
+              - Files are unevenly striped, filling some OSTs faster than others.
+
+            Potential remediation steps:
+
+              - Check per-target usage with `lfs df -h` from a client.
+              - Remove or archive unneeded data.
+              - Rebalance data across OSTs with `lfs migrate`.
+              - Add capacity by adding an OSS unit with OST storage.
+
+            LABELS = {{ $labels }}
+
+      - alert: LustreTargetOutOfInodes
+        expr: 1 - lustre_inodes_free / lustre_inodes_maximum > 0.95
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: Lustre target {{ $labels.target }} has used more than 95% of its inodes
+          description: |
+            Lustre {{ $labels.component }} {{ $labels.target }} on server
+            {{ $labels.juju_model }}:{{ $labels.juju_unit }} has used more than 95% of its inodes
+            for more than 15 minutes. New files cannot be created once inodes run out, even if
+            free space remains.
+
+            Possible causes:
+
+              - A very large number of small files has been created.
+              - Many stale or temporary files have not been cleaned up.
+
+            Potential remediation steps:
+
+              - Check per-target inode usage with `lfs df -i` from a client.
+              - Remove or archive unneeded files, particularly large numbers of small files.
+              - Add metadata or object storage capacity.
+
+            LABELS = {{ $labels }}

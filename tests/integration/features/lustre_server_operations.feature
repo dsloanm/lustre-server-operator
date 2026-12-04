@@ -40,6 +40,14 @@ Feature: Lustre server operations
     And the ssh output contains 'net type: tcp' and 'status: up'
 
   @functional @edge
+  Scenario: lustrefs-exporter serves Lustre metrics on the lustre-server units
+    Given 'lustre-server' is deployed
+    When I ssh into unit 'lustre-server/0' and I execute 'curl -s localhost:32221/metrics'
+    And I ssh into unit 'lustre-server/1' and I execute 'curl -s localhost:32221/metrics'
+    Then the ssh output contains 'lustre_health_healthy' and 'lustre_capacity_kilobytes'
+    And the ssh output contains 'lustre_health_healthy' and 'lustre_capacity_kilobytes'
+
+  @functional @edge
   Scenario: Mount the Lustre filesystem at /lustre on a client
     Given 'lustre-server' is deployed
     And I deploy 'ubuntu' on base 'ubuntu@26.04' from channel 'latest/stable' with constraints 'virt-type=virtual-machine'

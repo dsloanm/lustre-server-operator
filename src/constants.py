@@ -6,6 +6,7 @@
 
 from pathlib import Path
 
+COS_AGENT_RELATION = "cos-agent"
 FILESYSTEM_RELATION = "filesystem"
 FILESYSTEM_PEER_RELATION = "filesystem-peer"
 
@@ -28,6 +29,13 @@ OST_STORAGE = "ost"
 
 LUSTRE_MODULE_VERSION_PATH = "/sys/module/lustre/version"
 
+# Path is relative to the charm directory. Staged by the `lustrefs-exporter` part.
+LUSTREFS_EXPORTER_DEB = Path("debs/prometheus-lustrefs-exporter.deb")
+LUSTREFS_EXPORTER_SERVICE = "prometheus-lustrefs-exporter.service"
+LUSTREFS_EXPORTER_PORT = 32221
+LUSTREFS_EXPORTER_METRICS_PATH = "/metrics"
+
+APT_GET_EXECUTABLE = "/usr/bin/apt-get"
 MKFS_LUSTRE_EXECUTABLE = "/usr/sbin/mkfs.lustre"
 MOUNT_EXECUTABLE = "/usr/bin/mount"
 TRUNCATE_EXECUTABLE = "/usr/bin/truncate"

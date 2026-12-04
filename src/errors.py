@@ -19,6 +19,10 @@ class LustreFilesystemDeviceCountError(LustreFilesystemError):
     """Raised when an invalid number of devices is provided for a Lustre pool."""
 
 
+class LustreExporterError(LustreError):
+    """Raised when a lustrefs-exporter operation fails."""
+
+
 class LustrePeerError(LustreError):
     """Raised when a Lustre peer relation operation fails."""
 

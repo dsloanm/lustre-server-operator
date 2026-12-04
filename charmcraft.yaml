@@ -36,6 +36,14 @@ parts:
     source: .
     build-snaps:
       - astral-uv
+  # TODO: replace the bundled deb with the published lustrefs-exporter snap.
+  lustrefs-exporter:
+    plugin: dump
+    source: .
+    organize:
+      prometheus-lustrefs-exporter_0.12.7-0.1_amd64.deb: debs/prometheus-lustrefs-exporter.deb
+    stage:
+      - debs/prometheus-lustrefs-exporter.deb
 
 peers:
   lustre-peer:
@@ -46,6 +54,9 @@ peers:
 provides:
   filesystem:
     interface: filesystem_info
+  cos-agent:
+    interface: cos_agent
+    limit: 1
 
 storage:
   mgt-mdt:

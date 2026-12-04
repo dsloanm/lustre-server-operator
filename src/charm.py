@@ -8,22 +8,28 @@ import logging
 from enum import StrEnum
 from subprocess import CalledProcessError
 
+import exporter
 import lustre_fs
 import ops
 import tenacity
 from charmed_hpc_libs.ops import StopCharm, refresh
 from charmlibs import apt
 from charms.filesystem_client.v0.filesystem_info import FilesystemProvides
+from charms.grafana_agent.v0.cos_agent import COSAgentProvider
 from config import LustreConfig
 from constants import (
+    COS_AGENT_RELATION,
     FILESYSTEM_PEER_RELATION,
     FILESYSTEM_RELATION,
     LUSTRE_FSNAME,
     LUSTRE_PACKAGES,
+    LUSTREFS_EXPORTER_METRICS_PATH,
+    LUSTREFS_EXPORTER_PORT,
     MGT_MDT_STORAGE,
     OST_STORAGE,
 )
 from errors import (
+    LustreExporterError,
     LustreFilesystemDeviceCountError,
     LustreFilesystemError,
     LustrePeerDuplicateMgsError,
@@ -47,6 +53,8 @@ class _CharmStatus(StrEnum):
     PACKAGE_INSTALL = "Installing Lustre packages"
     LNET_INIT = "Initializing LNet"
     FAILED_LNET_INIT = "LNet initialization failed"
+    EXPORTER_INSTALL = "Installing lustrefs-exporter"
+    FAILED_EXPORTER_INSTALL = "Failed to install lustrefs-exporter"
     PREPARING_SERVICES = "Preparing to start Lustre services"
     STARTING_SERVICES = "Starting Lustre services"
     FAILED_PEER_DATA = "Failed to get peer relation app data"
@@ -88,8 +96,19 @@ class LustreCharm(ops.CharmBase):
         self.typed_config = self.load_config(LustreConfig, errors="blocked")
         self.filesystem = FilesystemProvides(self, FILESYSTEM_RELATION, FILESYSTEM_PEER_RELATION)
         self.peers = LustrePeerObserver(self)
+        self._opentelemetry_collector = COSAgentProvider(
+            self,
+            relation_name=COS_AGENT_RELATION,
+            metrics_endpoints=[
+                {"path": LUSTREFS_EXPORTER_METRICS_PATH, "port": LUSTREFS_EXPORTER_PORT}
+            ],
+            metrics_rules_dir="./src/cos/alert_rules/prometheus",
+            dashboard_dirs=["./src/cos/grafana_dashboards"],
+            recurse_rules_dirs=True,
+        )
         framework.observe(self.on.install, self._on_install)
         framework.observe(self.on.start, self._on_start)
+
         framework.observe(self.on.update_status, self._on_update_status)
         for name in (MGT_MDT_STORAGE, OST_STORAGE):
             framework.observe(self.on[name].storage_attached, self._on_start)
@@ -119,6 +138,15 @@ class LustreCharm(ops.CharmBase):
         except LNetError as e:
             logger.exception("failed to initialize LNet: %s", e)
             self.unit.status = ops.BlockedStatus(_CharmStatus.FAILED_LNET_INIT)
+            return
+
+        # Installed last so that a metrics failure never prevents Lustre from being set up.
+        self.unit.status = ops.MaintenanceStatus(_CharmStatus.EXPORTER_INSTALL)
+        try:
+            exporter.install(self.charm_dir)
+        except LustreExporterError as e:
+            logger.exception("failed to install lustrefs-exporter: %s", e)
+            self.unit.status = ops.BlockedStatus(_CharmStatus.FAILED_EXPORTER_INSTALL)
             return
 
         self.unit.status = ops.MaintenanceStatus(_CharmStatus.PREPARING_SERVICES)

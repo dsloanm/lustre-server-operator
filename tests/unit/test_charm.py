@@ -4,6 +4,7 @@
 """Lustre charm unit tests."""
 
 import importlib
+import json
 from subprocess import CalledProcessError
 from unittest.mock import MagicMock
 
@@ -12,8 +13,10 @@ import ops
 import pytest
 import tenacity
 from charmlibs.apt import PackageError
-from constants import LUSTRE_FSNAME, LUSTRE_PACKAGES
+from constants import COS_AGENT_RELATION, LUSTRE_FSNAME, LUSTRE_PACKAGES, LUSTREFS_EXPORTER_PORT
+from cosl import LZMABase64
 from errors import (
+    LustreExporterError,
     LustreFilesystemDeviceCountError,
     LustreFilesystemError,
     LustrePeerDuplicateMgsError,
@@ -62,15 +65,37 @@ class TestCharmInstall:
         """Mock lustre-ops LNet init."""
         return mocker.patch("charm.lnet.init", autospec=True)
 
+    @pytest.fixture(scope="function", autouse=True)
+    def mock_exporter_install(self, mocker: MockerFixture) -> MagicMock:
+        """Mock lustrefs-exporter install."""
+        return mocker.patch("charm.exporter.install", autospec=True)
+
     def test_success(
         self,
         ctx: testing.Context[charm.LustreCharm],
         mock_apt: MagicMock,
         mock_lnet_init: MagicMock,
+        mock_exporter_install: MagicMock,
     ) -> None:
         """Successful install."""
         out = ctx.run(ctx.on.install(), testing.State())
         assert out.unit_status == testing.MaintenanceStatus(charm._CharmStatus.PREPARING_SERVICES)
+        mock_exporter_install.assert_called_once()
+
+    def test_exporter_install_error(
+        self,
+        ctx: testing.Context[charm.LustreCharm],
+        mock_apt: MagicMock,
+        mock_lnet_init: MagicMock,
+        mock_exporter_install: MagicMock,
+    ) -> None:
+        """lustrefs-exporter install fails after Lustre and LNet are set up."""
+        mock_exporter_install.side_effect = LustreExporterError("apt-get failed")
+
+        out = ctx.run(ctx.on.install(), testing.State())
+
+        assert out.unit_status == testing.BlockedStatus(charm._CharmStatus.FAILED_EXPORTER_INSTALL)
+        mock_lnet_init.assert_called_once()
 
     def test_lnet_networks_config_forwarded(
         self,
@@ -143,6 +168,44 @@ class TestCharmInstall:
 
         out = ctx.run(ctx.on.install(), testing.State())
         assert out.unit_status == testing.BlockedStatus(charm._CharmStatus.FAILED_LNET_INIT)
+
+
+class TestCosAgent:
+    """cos-agent integration tests."""
+
+    def test_relation_data(self, ctx: testing.Context[charm.LustreCharm]) -> None:
+        """The exporter scrape job, alert rules and dashboard are published to the collector."""
+        relation = testing.Relation(COS_AGENT_RELATION)
+
+        out = ctx.run(ctx.on.relation_joined(relation), testing.State(relations=[relation]))
+
+        data = json.loads(out.get_relation(relation.id).local_unit_data["config"])
+        targets = [
+            target
+            for job in data["metrics_scrape_jobs"]
+            for config in job["static_configs"]
+            for target in config["targets"]
+        ]
+        assert targets == [f"localhost:{LUSTREFS_EXPORTER_PORT}"]
+        assert data["metrics_scrape_jobs"][0]["metrics_path"] == "/metrics"
+
+        alerts = {
+            rule["alert"]
+            for group in data["metrics_alert_rules"]["groups"]
+            for rule in group["rules"]
+        }
+        assert {
+            "LustreServerUnhealthy",
+            "LustreTargetRecoveryStuck",
+            "LustreTargetNearlyFull",
+            "LustreTargetOutOfInodes",
+        } <= alerts
+
+        titles = [
+            json.loads(LZMABase64.decompress(dashboard))["title"]
+            for dashboard in data["dashboards"]
+        ]
+        assert titles == ["Lustre Server Overview"]
 
 
 class TestCharmStart:

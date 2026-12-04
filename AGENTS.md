@@ -48,7 +48,11 @@ directly. If no recipe does what you need, ask rather than working around it.
   `_pool_exists` / `_target_exists` guards stop existing targets being reformatted on hook re-runs
   and restarts. Any change to these guards needs unit tests covering the "already exists" path.
 - **Uncaught storage `ModelError` in `_on_start` is intentional** (see the FIXME there).
-- `lib/charms/filesystem_client/v0/filesystem_info.py` is vendored from `filesystem-client`.
+- `lib/charms/filesystem_client/v0/filesystem_info.py` is vendored from `filesystem-client`, and
+  `lib/charms/grafana_agent/v0/cos_agent.py` is copied unmodified from the `grafana-agent` charm
+  library.
+- How lustrefs-exporter is installed (currently a bundled deb, later a snap) is known only to
+  `src/exporter.py`. Keep install details out of the charm and `state.py`.
 - Integration scenarios live in both `tests/integration/features/*.feature` and
   `tests/integration/plans/lustre.yaml`; keep the two in sync.
 

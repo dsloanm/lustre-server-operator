@@ -18,6 +18,7 @@ output "application" {
 
 output "provides" {
   value = {
+    cos_agent  = "cos-agent"
     filesystem = "filesystem"
   }
 }

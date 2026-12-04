@@ -40,6 +40,7 @@ The `provides` output exposes the following endpoint names:
 
 | Key          | Endpoint name |
 |--------------|---------------|
+| `cos_agent`  | `cos-agent`   |
 | `filesystem` | `filesystem`  |
 
 ## Usage

@@ -41,6 +41,17 @@ juju integrate filesystem-client:juju-info ubuntu:juju-info
 juju integrate filesystem-client:filesystem lustre-server:filesystem
 ```
 
+Each unit runs [lustrefs-exporter](https://github.com/whamcloud/lustrefs-exporter), which serves
+Lustre metrics on port 32221. Integrate with the
+[OpenTelemetry Collector](https://charmhub.io/opentelemetry-collector) to send the metrics, the
+charm's alert rules and its "Lustre Server Overview" Grafana dashboard to
+[COS](https://charmhub.io/topics/canonical-observability-stack):
+
+```shell
+juju deploy opentelemetry-collector --channel 2/stable
+juju integrate lustre-server:cos-agent opentelemetry-collector:cos-agent
+```
+
 A Terraform module for deploying the charm is available in [`terraform/`](./terraform).
 
 ## 🤔 What's next?

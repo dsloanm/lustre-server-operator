@@ -50,6 +50,15 @@ scenarios:
     And the ssh output contains 'net type: tcp' and 'status: up'
 
   - |-
+    lustrefs-exporter serves Lustre metrics on the lustre-server units
+
+    Given 'lustre-server' is deployed
+    When I ssh into unit 'lustre-server/0' and I execute 'curl -s localhost:32221/metrics'
+    And I ssh into unit 'lustre-server/1' and I execute 'curl -s localhost:32221/metrics'
+    Then the ssh output contains 'lustre_health_healthy' and 'lustre_capacity_kilobytes'
+    And the ssh output contains 'lustre_health_healthy' and 'lustre_capacity_kilobytes'
+
+  - |-
     Mount the Lustre filesystem at /lustre on a client
 
     Given 'lustre-server' is deployed

@@ -121,6 +121,23 @@ class TestLustreVersionStatus:
         assert e.value.status == ops.BlockedStatus(CharmStatuses.UNKNOWN_UTILS_VERSION)
 
 
+class TestExporterStatus:
+    """lustrefs-exporter status tests."""
+
+    def test_running(self, mocker: MockerFixture) -> None:
+        """Exporter service is running."""
+        mocker.patch("state.exporter.is_running", return_value=True)
+        assert state._exporter_check() is None
+
+    def test_not_running(self, mocker: MockerFixture) -> None:
+        """Exporter service is not running."""
+        mocker.patch("state.exporter.is_running", return_value=False)
+
+        with pytest.raises(LustreStateError) as e:
+            state._exporter_check()
+        assert e.value.status == ops.BlockedStatus(CharmStatuses.EXPORTER_NOT_RUNNING)
+
+
 class TestMountpointStatus:
     """Mountpoint status tests."""
 
@@ -159,6 +176,7 @@ class TestCommonStatus:
         """All common checks pass, no status change."""
         mocker.patch("state._kernel_modules_check")
         mocker.patch("state._lustre_version_check")
+        mocker.patch("state._exporter_check")
         data = LustrePeerAppData(mgs_unit_name="lustre/0", mgs_nids=["10.0.0.5@tcp"])
         assert state._common_check(data) is None
 
@@ -190,6 +208,17 @@ class TestCommonStatus:
         with pytest.raises(LustreStateError) as e:
             state._common_check(data)
         assert e.value.status == expected_status
+
+    def test_exporter_not_running(self, mocker: MockerFixture) -> None:
+        """A stopped exporter is propagated."""
+        mocker.patch("state._kernel_modules_check")
+        mocker.patch("state._lustre_version_check")
+        mocker.patch("state.exporter.is_running", return_value=False)
+        data = LustrePeerAppData(mgs_unit_name="lustre/0", mgs_nids=["10.0.0.5@tcp"])
+
+        with pytest.raises(LustreStateError) as e:
+            state._common_check(data)
+        assert e.value.status == ops.BlockedStatus(CharmStatuses.EXPORTER_NOT_RUNNING)
 
 
 class TestMgsMdsStatus:

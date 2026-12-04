@@ -11,6 +11,7 @@ dependencies = [
     "charmlibs-apt ~= 1.0",
     "charmlibs-systemd ~= 1.0",
     "charmed-hpc-libs[ops] ~= 0.1",
+    "cosl >= 0.0.50",
     "lustre-ops",
     "tenacity >= 9.2.1,< 10.0",
 ]
